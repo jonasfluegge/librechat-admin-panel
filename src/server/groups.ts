@@ -22,12 +22,13 @@ interface RawGroup {
   email?: string;
   avatar?: string;
   memberIds?: string[];
+  visibleInPeoplePicker?: boolean | null;
   source: string;
   createdAt?: string;
   updatedAt?: string;
 }
 
-function toAdminGroup(raw: RawGroup): AdminGroup {
+function toAdminGroup(raw: RawGroup): t.PickerGroup {
   return {
     id: raw._id,
     name: raw.name,
@@ -35,6 +36,7 @@ function toAdminGroup(raw: RawGroup): AdminGroup {
     memberCount: raw.memberIds?.length ?? 0,
     topMembers: [],
     isActive: true,
+    visibleInPeoplePicker: raw.visibleInPeoplePicker,
   };
 }
 
@@ -66,7 +68,7 @@ export const getGroupsFn = createServerFn({ method: 'GET' })
       data,
     }: {
       data: { search?: string; limit?: number; offset?: number };
-    }): Promise<{ groups: AdminGroup[]; total: number }> => {
+    }): Promise<t.GroupList> => {
       const params = new URLSearchParams();
       if (data.search) params.set('search', data.search.slice(0, MAX_SEARCH_LENGTH));
       if (data.limit != null) params.set('limit', String(data.limit));
@@ -76,13 +78,17 @@ export const getGroupsFn = createServerFn({ method: 'GET' })
       if (!response.ok) {
         throw new Error(`Failed to fetch groups: ${response.status}`);
       }
-      const json = (await response.json()) as { groups: RawGroup[]; total: number };
-      return { groups: json.groups.map(toAdminGroup), total: json.total };
+      const json = (await response.json()) as Omit<t.GroupList, 'groups'> & { groups: RawGroup[] };
+      return {
+        groups: json.groups.map(toAdminGroup),
+        total: json.total,
+        groupsVisibleByDefault: json.groupsVisibleByDefault,
+      };
     },
   );
 
 export const groupsQueryOptions = (page = 1, search = '') =>
-  queryOptions<{ groups: AdminGroup[]; total: number }>({
+  queryOptions<t.GroupList>({
     queryKey: ['groups', page, search],
     queryFn: () =>
       getGroupsFn({
@@ -146,9 +152,10 @@ export const updateGroupFn = createServerFn({ method: 'POST' })
       id: z.string(),
       name: z.string().min(1).optional(),
       description: z.string().optional(),
+      visibleInPeoplePicker: z.boolean().nullable().optional(),
     }),
   )
-  .handler(async ({ data }: { data: { id: string; name?: string; description?: string } }) => {
+  .handler(async ({ data }: { data: { id: string } & Partial<t.GroupChanges> }) => {
     const { id, ...body } = data;
     const response = await apiFetch(`/api/admin/groups/${encodeURIComponent(id)}`, {
       method: 'PATCH',
