@@ -1,7 +1,6 @@
 import { Button } from '@clickhouse/click-ui';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
-import type { AdminGroup } from '@librechat/data-schemas';
 import type * as t from '@/types';
 import {
   LoadingState,
@@ -17,6 +16,7 @@ import { cn, notifySuccess, notifyError } from '@/utils';
 import { EditGroupDialog } from './EditGroupDialog';
 import { SystemCapabilities } from '@/constants';
 import { ConfirmDialog } from './ConfirmDialog';
+import { PickerSwitch } from './PickerSwitch';
 
 export function GroupsTab({ onCreateGroup }: t.GroupsTabProps) {
   const localize = useLocalize();
@@ -24,8 +24,8 @@ export function GroupsTab({ onCreateGroup }: t.GroupsTabProps) {
   const refreshScopes = useRefreshScopes();
   const { hasCapability } = useCapabilities();
   const canManage = hasCapability(SystemCapabilities.MANAGE_GROUPS);
-  const [editTarget, setEditTarget] = useState<AdminGroup | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<AdminGroup | null>(null);
+  const [editTarget, setEditTarget] = useState<t.PickerGroup | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<t.PickerGroup | null>(null);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -56,6 +56,7 @@ export function GroupsTab({ onCreateGroup }: t.GroupsTabProps) {
 
   const groups = data?.groups ?? [];
   const total = data?.total ?? 0;
+  const visibleByDefault = data?.groupsVisibleByDefault;
   const totalPages = Math.ceil(total / GROUPS_PAGE_SIZE);
 
   /** Announces the match count once each new search has loaded; the first load stays quiet. */
@@ -66,7 +67,7 @@ export function GroupsTab({ onCreateGroup }: t.GroupsTabProps) {
   }, [debouncedSearch, isFetching, isError, total, announce, localize]);
 
   const deleteMutation = useMutation({
-    mutationFn: (group: AdminGroup) => deleteGroupFn({ data: { id: group.id } }),
+    mutationFn: (group: t.PickerGroup) => deleteGroupFn({ data: { id: group.id } }),
     onSuccess: (_data, group) => {
       queryClient.invalidateQueries({ queryKey: ['groups'] });
       void refreshScopes();
@@ -142,6 +143,13 @@ export function GroupsTab({ onCreateGroup }: t.GroupsTabProps) {
                 )}
               </button>
 
+              {visibleByDefault !== undefined && (
+                <PickerSwitch
+                  group={group}
+                  visibleByDefault={visibleByDefault}
+                  canManage={canManage}
+                />
+              )}
               {canManage && (
                 <TrashButton
                   onClick={() => setDeleteTarget(group)}
@@ -159,6 +167,7 @@ export function GroupsTab({ onCreateGroup }: t.GroupsTabProps) {
         key={editTarget?.id}
         group={editTarget}
         canManage={canManage}
+        visibleByDefault={visibleByDefault}
         onClose={() => setEditTarget(null)}
       />
 

@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { Button, Dialog, Tabs } from '@clickhouse/click-ui';
+import { Button, Dialog, RadioGroup, Tabs } from '@clickhouse/click-ui';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import type { AdminMember, AdminUserSearchResult } from '@librechat/data-schemas';
 import type * as t from '@/types';
@@ -17,7 +17,23 @@ import { MemberList } from './MemberList';
 
 type EditGroupTab = 'details' | 'members';
 
-export function EditGroupDialog({ group, canManage, onClose }: t.EditGroupDialogProps) {
+const VISIBILITY_SETTINGS: Record<t.GroupVisibility, boolean | null> = {
+  default: null,
+  visible: true,
+  hidden: false,
+};
+
+function toVisibility(setting?: boolean | null): t.GroupVisibility {
+  if (setting == null) return 'default';
+  return setting ? 'visible' : 'hidden';
+}
+
+export function EditGroupDialog({
+  group,
+  canManage,
+  visibleByDefault,
+  onClose,
+}: t.EditGroupDialogProps) {
   const localize = useLocalize();
   const queryClient = useQueryClient();
   const refreshScopes = useRefreshScopes();
@@ -25,6 +41,8 @@ export function EditGroupDialog({ group, canManage, onClose }: t.EditGroupDialog
   const [activeTab, setActiveTab] = useState<EditGroupTab>('details');
   const [name, setName] = useState(group?.name ?? '');
   const [description, setDescription] = useState(group?.description ?? '');
+  const storedVisibility = toVisibility(group?.visibleInPeoplePicker);
+  const [visibility, setVisibility] = useState(storedVisibility);
   const [error, setError] = useState('');
 
   const [page, setPage] = useState(1);
@@ -43,7 +61,9 @@ export function EditGroupDialog({ group, canManage, onClose }: t.EditGroupDialog
   const removalIds = new Set(pendingRemovals.map((m) => m.userId));
   const existingIds = [...members.map((m) => m.userId), ...pendingAdditions.map((u) => u.id)];
 
-  const detailsDirty = name !== group?.name || description !== group?.description;
+  const visibilityDirty = visibility !== storedVisibility;
+  const detailsDirty =
+    name !== group?.name || description !== group?.description || visibilityDirty;
   const membersDirty = pendingAdditions.length > 0 || pendingRemovals.length > 0;
 
   const addUser = (user: AdminUserSearchResult) => {
@@ -72,7 +92,14 @@ export function EditGroupDialog({ group, canManage, onClose }: t.EditGroupDialog
     mutationFn: async ({ name: submittedName }: { name: string }) => {
       if (!group) throw new Error(localize('com_access_group_unavailable'));
       if (detailsDirty) {
-        await updateGroupFn({ data: { id: group.id, name: submittedName, description } });
+        await updateGroupFn({
+          data: {
+            id: group.id,
+            name: submittedName,
+            description,
+            ...(visibilityDirty && { visibleInPeoplePicker: VISIBILITY_SETTINGS[visibility] }),
+          },
+        });
       }
       const memberResults = await Promise.allSettled([
         ...pendingAdditions.map((user) =>
@@ -190,6 +217,46 @@ export function EditGroupDialog({ group, canManage, onClose }: t.EditGroupDialog
                     className="rounded-lg border border-(--cui-color-stroke-default) bg-(--cui-color-background-default) px-3 py-2 text-sm text-(--cui-color-text-default) placeholder:text-(--cui-color-text-muted) disabled:cursor-not-allowed disabled:opacity-50"
                   />
                 </div>
+                {visibleByDefault !== undefined && (
+                  <div className="flex flex-col gap-1.5">
+                    <span
+                      id="edit-group-visibility"
+                      className="text-sm font-medium text-(--cui-color-text-default)"
+                    >
+                      {localize('com_access_picker_title')}
+                    </span>
+                    <RadioGroup
+                      value={visibility}
+                      onValueChange={(value) => setVisibility(value as t.GroupVisibility)}
+                      disabled={!canManage}
+                      aria-labelledby="edit-group-visibility"
+                      aria-describedby="edit-group-visibility-note"
+                    >
+                      <RadioGroup.Item
+                        value="default"
+                        label={localize(
+                          visibleByDefault
+                            ? 'com_access_picker_default_visible'
+                            : 'com_access_picker_default_hidden',
+                        )}
+                      />
+                      <RadioGroup.Item
+                        value="visible"
+                        label={localize('com_access_picker_visible')}
+                      />
+                      <RadioGroup.Item
+                        value="hidden"
+                        label={localize('com_access_picker_hidden')}
+                      />
+                    </RadioGroup>
+                    <p
+                      id="edit-group-visibility-note"
+                      className="text-xs text-(--cui-color-text-muted)"
+                    >
+                      {localize('com_access_picker_note')}
+                    </p>
+                  </div>
+                )}
               </div>
             </Tabs.Content>
             <Tabs.Content

@@ -40,9 +40,36 @@ export interface CreateRoleDialogProps {
   onClose: () => void;
 }
 
-export interface EditGroupDialogProps {
-  group: AdminGroup | null;
+/**
+ * A group with its people picker setting; unset or `null` follows the configured default. The
+ * field is restated here until the panel uses a `@librechat/data-schemas` release that has it.
+ */
+export type PickerGroup = AdminGroup & { visibleInPeoplePicker?: boolean | null };
+
+export interface GroupList {
+  groups: PickerGroup[];
+  total: number;
+  /** Absent from a LibreChat that cannot hide groups from its people picker. */
+  groupsVisibleByDefault?: boolean;
+}
+
+/** The group fields an admin can change. */
+export type GroupChanges = Pick<PickerGroup, 'name' | 'description' | 'visibleInPeoplePicker'>;
+
+/** A group's own people picker setting, as the Edit dialog offers it. */
+export type GroupVisibility = 'default' | 'visible' | 'hidden';
+
+export interface PickerSwitchProps {
+  group: PickerGroup;
+  visibleByDefault: boolean;
   canManage: boolean;
+}
+
+export interface EditGroupDialogProps {
+  group: PickerGroup | null;
+  canManage: boolean;
+  /** The people picker default; without it the dialog leaves the setting out. */
+  visibleByDefault?: boolean;
   onClose: () => void;
 }
 
